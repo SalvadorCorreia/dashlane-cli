@@ -1,8 +1,9 @@
-import { assert } from 'chai';
+import { assert, expect } from 'chai';
 import crypto from 'crypto';
 import { decrypt } from './decrypt.js';
 import { encryptAesCbcHmac256 } from './encrypt.js';
 import { deserializeEncryptedData } from './encryptedDataDeserialization.js';
+import { generateOtpFromUri } from './otpauth.js';
 
 describe('Encrypt and decrypt using random symmetric key', () => {
     it('ciphering params parsed after encryption are correct', () => {
@@ -29,5 +30,41 @@ describe('Encrypt and decrypt using random symmetric key', () => {
         const encryptedInput = encryptAesCbcHmac256(key, Buffer.from(input));
         const decryptedInput = await decrypt(encryptedInput, { type: 'alreadyComputed', symmetricKey: key });
         assert(input === decryptedInput.toString(), 'Decrypted input is different from the original input');
+    });
+});
+
+describe('Generate OTP from otpauth URI', () => {
+    // Public test secret from RFC 6238
+    const totpUri = 'otpauth://totp/test?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+    const originalDateNow = Date.now;
+
+    beforeEach(() => {
+        Date.now = () => 59 * 1000;
+    });
+
+    afterEach(() => {
+        Date.now = originalDateNow;
+    });
+
+    it('uses the period of the URI', () => {
+        expect(generateOtpFromUri(`${totpUri}&period=60`)).to.deep.equal({ token: '755224', remainingTime: 1 });
+        Date.now = () => 29 * 1000;
+        expect(generateOtpFromUri(`${totpUri}&period=60`)).to.deep.equal({ token: '755224', remainingTime: 31 });
+    });
+
+    it('uses a period of 30 seconds when it is set or omitted', () => {
+        expect(generateOtpFromUri(`${totpUri}&period=30`).token).to.equal('287082');
+        expect(generateOtpFromUri(totpUri).token).to.equal('287082');
+    });
+
+    it('does not keep the period of a previous URI', () => {
+        generateOtpFromUri(`${totpUri}&period=60`);
+        expect(generateOtpFromUri(totpUri).token).to.equal('287082');
+    });
+
+    it('rejects invalid periods', () => {
+        for (const period of ['0', '-30', '1.5', 'abc', '']) {
+            expect(() => generateOtpFromUri(`${totpUri}&period=${period}`)).to.throw('Invalid period');
+        }
     });
 });

@@ -13,7 +13,7 @@ interface Otpauth {
     secret: string;
     algorithm: HashAlgorithms;
     digits: number;
-    period?: number;
+    period: number;
     counter?: number;
 }
 
@@ -41,7 +41,7 @@ const parseOtpauth = (uri: string): Otpauth => {
         secret: searchParams.get('secret') ?? '',
         algorithm: matchAlgorithm(searchParams.get('algorithm') ?? 'SHA1'),
         digits: Number(searchParams.get('digits') ?? 6),
-        period: Number(searchParams.get('period')),
+        period: Number(searchParams.get('period') ?? 30),
         counter: Number(searchParams.get('counter')),
     };
 };
@@ -59,10 +59,13 @@ export const generateOtpFromUri = (uri: string): GenerateOtpOutput => {
 
     switch (otpauth.type) {
         case 'totp':
+            if (!Number.isInteger(otpauth.period) || otpauth.period <= 0) {
+                throw new Error('Invalid period');
+            }
             authenticator.options = {
                 algorithm: otpauth.algorithm,
                 digits: otpauth.digits,
-                period: otpauth.period,
+                step: otpauth.period,
             };
             return { token: authenticator.generate(otpauth.secret), remainingTime: authenticator.timeRemaining() };
         case 'hotp':
